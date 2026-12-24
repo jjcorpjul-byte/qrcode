@@ -1,0 +1,11 @@
+RewriteEngine Off
+
+<Files "database.sql">
+    Require all denied
+</Files>
+
+<FilesMatch "\.(sql|md)$">
+    Require all denied
+</FilesMatch>
+
+
