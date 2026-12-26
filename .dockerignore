@@ -1,0 +1,12 @@
+.git
+.gitignore
+.env
+.env.*
+config.php
+Dockerfile
+.dockerignore
+assets.zip
+test.php
+*.md
+.DS_Store
+Thumbs.db
