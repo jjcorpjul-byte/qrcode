@@ -1,4 +1,6 @@
 config.php
+.env
+.env.*
 assets.zip
 test.php
 .DS_Store

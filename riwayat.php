@@ -11,29 +11,24 @@ $hasFilter = ($filterTipe !== '' || $filterDari !== '' || $filterSampai !== '' |
 
 $where = [];
 $params = [];
-$types = '';
 
 if (in_array($filterTipe, ['masuk', 'keluar'], true)) {
     $where[] = 't.tipe = ?';
     $params[] = $filterTipe;
-    $types .= 's';
 }
 if ($filterDari !== '') {
-    $where[] = 'DATE(t.created_at) >= ?';
+    $where[] = 't.created_at::date >= ?';
     $params[] = $filterDari;
-    $types .= 's';
 }
 if ($filterSampai !== '') {
-    $where[] = 'DATE(t.created_at) <= ?';
+    $where[] = 't.created_at::date <= ?';
     $params[] = $filterSampai;
-    $types .= 's';
 }
 if ($filterQ !== '') {
-    $where[] = '(i.nama LIKE ? OR i.kode LIKE ?)';
+    $where[] = '(i.nama ILIKE ? OR i.kode ILIKE ?)';
     $like = '%' . $filterQ . '%';
     $params[] = $like;
     $params[] = $like;
-    $types .= 'ss';
 }
 
 $sql = "SELECT t.*, i.nama AS nama_barang, i.kode, i.satuan, u.nama_lengkap
@@ -46,11 +41,8 @@ if ($where) {
 $sql .= ' ORDER BY t.created_at DESC LIMIT 300';
 
 $stmt = $conn->prepare($sql);
-if ($params) {
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$riwayat = $stmt->get_result();
+$stmt->execute($params);
+$riwayat = $stmt->fetchAll();
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -99,7 +91,7 @@ include __DIR__ . '/includes/header.php';
 <section class="panel" aria-labelledby="headingTxTable">
   <div class="panel-header">
     <h2 class="panel-title" id="headingTxTable">Log Keluar Masuk Barang</h2>
-    <span class="text-muted small tabular-nums">Menampilkan <?= (int)$riwayat->num_rows ?> data (maks. 300)</span>
+    <span class="text-muted small tabular-nums">Menampilkan <?= count($riwayat) ?> data (maks. 300)</span>
   </div>
   <div class="table-responsive">
     <table class="table table-dense align-middle" id="riwayatTable">
@@ -115,7 +107,7 @@ include __DIR__ . '/includes/header.php';
         </tr>
       </thead>
       <tbody>
-        <?php if ($riwayat->num_rows === 0): ?>
+        <?php if (empty($riwayat)): ?>
           <tr>
             <td colspan="7">
               <div class="empty-state">
@@ -129,7 +121,7 @@ include __DIR__ . '/includes/header.php';
             </td>
           </tr>
         <?php endif; ?>
-        <?php while ($row = $riwayat->fetch_assoc()): ?>
+        <?php foreach ($riwayat as $row): ?>
         <tr>
           <td class="tabular-nums text-muted text-nowrap"><?= e(date('d/m/Y H:i', strtotime($row['created_at']))) ?></td>
           <td><code><?= e($row['kode']) ?></code></td>
@@ -145,7 +137,7 @@ include __DIR__ . '/includes/header.php';
           <td class="text-muted"><?= e($row['catatan'] ?: '-') ?></td>
           <td><?= e($row['nama_lengkap']) ?></td>
         </tr>
-        <?php endwhile; ?>
+        <?php endforeach; ?>
       </tbody>
     </table>
   </div>

@@ -4,7 +4,7 @@ RewriteEngine Off
     Require all denied
 </Files>
 
-<FilesMatch "\.(sql|md)$">
+<FilesMatch "(^\.env|\.(sql|md|env)$)">
     Require all denied
 </FilesMatch>
 

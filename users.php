@@ -20,31 +20,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_user'])) {
     }
 
     if ($user_id) {
-        if ($password !== '') {
-            $hash = password_hash($password, PASSWORD_DEFAULT);
-            $stmt = $conn->prepare('UPDATE users SET username=?, nama_lengkap=?, role=?, password=? WHERE id=?');
-            $stmt->bind_param('ssssi', $username, $nama_lengkap, $role, $hash, $user_id);
-        } else {
-            $stmt = $conn->prepare('UPDATE users SET username=?, nama_lengkap=?, role=? WHERE id=?');
-            $stmt->bind_param('sssi', $username, $nama_lengkap, $role, $user_id);
+        try {
+            if ($password !== '') {
+                $hash = password_hash($password, PASSWORD_DEFAULT);
+                $stmt = $conn->prepare('UPDATE users SET username = ?, nama_lengkap = ?, role = ?, password = ? WHERE id = ?');
+                $stmt->execute([$username, $nama_lengkap, $role, $hash, (int)$user_id]);
+            } else {
+                $stmt = $conn->prepare('UPDATE users SET username = ?, nama_lengkap = ?, role = ? WHERE id = ?');
+                $stmt->execute([$username, $nama_lengkap, $role, (int)$user_id]);
+            }
+            $_SESSION['flash'] = ['type' => 'success', 'msg' => 'User berhasil diperbarui.'];
+        } catch (PDOException $e) {
+            $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Gagal update. Mungkin username sudah dipakai.'];
         }
-        $ok = $stmt->execute();
-        $_SESSION['flash'] = $ok
-            ? ['type' => 'success', 'msg' => 'User berhasil diperbarui.']
-            : ['type' => 'danger', 'msg' => 'Gagal update. Mungkin username sudah dipakai.'];
     } else {
         if ($password === '') {
             $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Password wajib diisi untuk user baru.'];
             header('Location: users.php');
             exit;
         }
-        $hash = password_hash($password, PASSWORD_DEFAULT);
-        $stmt = $conn->prepare('INSERT INTO users (username, password, nama_lengkap, role) VALUES (?,?,?,?)');
-        $stmt->bind_param('ssss', $username, $hash, $nama_lengkap, $role);
-        $ok = $stmt->execute();
-        $_SESSION['flash'] = $ok
-            ? ['type' => 'success', 'msg' => 'User baru berhasil ditambahkan.']
-            : ['type' => 'danger', 'msg' => 'Gagal menambah user. Mungkin username sudah dipakai.'];
+        try {
+            $hash = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare('INSERT INTO users (username, password, nama_lengkap, role) VALUES (?, ?, ?, ?)');
+            $stmt->execute([$username, $hash, $nama_lengkap, $role]);
+            $_SESSION['flash'] = ['type' => 'success', 'msg' => 'User baru berhasil ditambahkan.'];
+        } catch (PDOException $e) {
+            $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Gagal menambah user. Mungkin username sudah dipakai.'];
+        }
     }
     header('Location: users.php');
     exit;
@@ -54,10 +56,13 @@ if ($action === 'delete' && $id) {
     if ((int)$id === (int)$_SESSION['user_id']) {
         $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Tidak bisa menghapus akun sendiri.'];
     } else {
-        $stmt = $conn->prepare('DELETE FROM users WHERE id=?');
-        $stmt->bind_param('i', $id);
-        $stmt->execute();
-        $_SESSION['flash'] = ['type' => 'success', 'msg' => 'User berhasil dihapus.'];
+        try {
+            $stmt = $conn->prepare('DELETE FROM users WHERE id = ?');
+            $stmt->execute([(int)$id]);
+            $_SESSION['flash'] = ['type' => 'success', 'msg' => 'User berhasil dihapus.'];
+        } catch (PDOException $e) {
+            $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'User tidak dapat dihapus karena sudah memiliki riwayat transaksi.'];
+        }
     }
     header('Location: users.php');
     exit;
@@ -65,13 +70,12 @@ if ($action === 'delete' && $id) {
 
 $editUser = null;
 if ($action === 'edit' && $id) {
-    $stmt = $conn->prepare('SELECT * FROM users WHERE id=?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $editUser = $stmt->get_result()->fetch_assoc();
+    $stmt = $conn->prepare('SELECT * FROM users WHERE id = ?');
+    $stmt->execute([(int)$id]);
+    $editUser = $stmt->fetch();
 }
 
-$users = $conn->query('SELECT * FROM users ORDER BY id ASC');
+$users = $conn->query('SELECT * FROM users ORDER BY id ASC')->fetchAll();
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -133,7 +137,7 @@ include __DIR__ . '/includes/header.php';
         </tr>
       </thead>
       <tbody>
-        <?php if ($users->num_rows === 0): ?>
+        <?php if (empty($users)): ?>
           <tr>
             <td colspan="4">
               <div class="empty-state">
@@ -143,7 +147,7 @@ include __DIR__ . '/includes/header.php';
             </td>
           </tr>
         <?php endif; ?>
-        <?php while ($row = $users->fetch_assoc()): ?>
+        <?php foreach ($users as $row): ?>
         <tr>
           <td><code><?= e($row['username']) ?></code></td>
           <td class="fw-medium"><?= e($row['nama_lengkap']) ?></td>
@@ -164,7 +168,7 @@ include __DIR__ . '/includes/header.php';
             <?php endif; ?>
           </td>
         </tr>
-        <?php endwhile; ?>
+        <?php endforeach; ?>
       </tbody>
     </table>
   </div>

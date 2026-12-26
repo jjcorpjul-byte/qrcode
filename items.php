@@ -14,10 +14,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_item'])) {
     $satuan = trim($_POST['satuan']) ?: 'pcs';
     $ukuran = trim($_POST['ukuran']);
     $vendor = trim($_POST['vendor']);
-    $stok = (int)$_POST['stok'];
-    $stok_minimum = (int)$_POST['stok_minimum'];
+    $stok = max(0, (int)$_POST['stok']);
+    $stok_minimum = max(0, (int)$_POST['stok_minimum']);
     $keterangan = trim($_POST['keterangan']);
-    $item_id = $_POST['item_id'] ?? null;
+    $item_id = !empty($_POST['item_id']) ? (int)$_POST['item_id'] : null;
 
     if ($nama === '') {
         $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Nama barang wajib diisi.'];
@@ -26,15 +26,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_item'])) {
     }
 
     if ($item_id) {
-        $stmt = $conn->prepare('UPDATE items SET nama=?, kategori=?, satuan=?, ukuran=?, vendor=?, stok=?, stok_minimum=?, keterangan=? WHERE id=?');
-        $stmt->bind_param('sssssiisi', $nama, $kategori, $satuan, $ukuran, $vendor, $stok, $stok_minimum, $keterangan, $item_id);
-        $stmt->execute();
+        $stmt = $conn->prepare('UPDATE items SET nama = ?, kategori = ?, satuan = ?, ukuran = ?, vendor = ?, stok = ?, stok_minimum = ?, keterangan = ? WHERE id = ?');
+        $stmt->execute([$nama, $kategori, $satuan, $ukuran, $vendor, $stok, $stok_minimum, $keterangan, $item_id]);
         $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Barang berhasil diperbarui.'];
     } else {
         $kodeBaru = 'ITM-' . str_pad((string)(mt_rand(1, 999999)), 6, '0', STR_PAD_LEFT) . '-' . substr(uniqid(), -4);
-        $stmt = $conn->prepare('INSERT INTO items (kode, nama, kategori, satuan, ukuran, vendor, stok, stok_minimum, keterangan) VALUES (?,?,?,?,?,?,?,?,?)');
-        $stmt->bind_param('ssssssiis', $kodeBaru, $nama, $kategori, $satuan, $ukuran, $vendor, $stok, $stok_minimum, $keterangan);
-        $stmt->execute();
+        $stmt = $conn->prepare('INSERT INTO items (kode, nama, kategori, satuan, ukuran, vendor, stok, stok_minimum, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        $stmt->execute([$kodeBaru, $nama, $kategori, $satuan, $ukuran, $vendor, $stok, $stok_minimum, $keterangan]);
         $_SESSION['flash'] = ['type' => 'success', 'msg' => "Barang berhasil ditambahkan dengan kode $kodeBaru."];
     }
     header('Location: items.php');
@@ -44,10 +42,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_item'])) {
 // ==== HAPUS ====
 if ($action === 'delete' && $id) {
     require_admin();
-    $stmt = $conn->prepare('DELETE FROM items WHERE id=?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Barang berhasil dihapus.'];
+    try {
+        $stmt = $conn->prepare('DELETE FROM items WHERE id = ?');
+        $stmt->execute([(int)$id]);
+        $_SESSION['flash'] = ['type' => 'success', 'msg' => 'Barang berhasil dihapus.'];
+    } catch (PDOException $e) {
+        $_SESSION['flash'] = ['type' => 'danger', 'msg' => 'Barang tidak dapat dihapus karena sudah memiliki riwayat transaksi.'];
+    }
     header('Location: items.php');
     exit;
 }
@@ -56,19 +57,17 @@ if ($action === 'delete' && $id) {
 $editItem = null;
 if ($action === 'edit' && $id) {
     require_admin();
-    $stmt = $conn->prepare('SELECT * FROM items WHERE id=?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $editItem = $stmt->get_result()->fetch_assoc();
+    $stmt = $conn->prepare('SELECT * FROM items WHERE id = ?');
+    $stmt->execute([(int)$id]);
+    $editItem = $stmt->fetch();
 }
 
 // ==== DATA UNTUK QR LABEL ====
 $qrItem = null;
 if ($action === 'qr' && $id) {
-    $stmt = $conn->prepare('SELECT * FROM items WHERE id=?');
-    $stmt->bind_param('i', $id);
-    $stmt->execute();
-    $qrItem = $stmt->get_result()->fetch_assoc();
+    $stmt = $conn->prepare('SELECT * FROM items WHERE id = ?');
+    $stmt->execute([(int)$id]);
+    $qrItem = $stmt->fetch();
 }
 
 $search = trim($_GET['q'] ?? '');
@@ -76,16 +75,14 @@ $filter = $_GET['filter'] ?? '';
 
 $where = [];
 $params = [];
-$types = '';
 
 if ($search !== '') {
     $like = '%' . $search . '%';
-    $where[] = '(nama LIKE ? OR kode LIKE ? OR vendor LIKE ? OR kategori LIKE ?)';
+    $where[] = '(nama ILIKE ? OR kode ILIKE ? OR vendor ILIKE ? OR kategori ILIKE ?)';
     $params[] = $like;
     $params[] = $like;
     $params[] = $like;
     $params[] = $like;
-    $types .= 'ssss';
 }
 if ($filter === 'low') {
     $where[] = 'stok <= stok_minimum';
@@ -98,11 +95,8 @@ if ($where) {
 $sql .= ' ORDER BY id DESC';
 
 $stmt = $conn->prepare($sql);
-if ($params) {
-    $stmt->bind_param($types, ...$params);
-}
-$stmt->execute();
-$items = $stmt->get_result();
+$stmt->execute($params);
+$items = $stmt->fetchAll();
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -248,7 +242,7 @@ document.getElementById('copyQrCodeBtn')?.addEventListener('click', function() {
         </tr>
       </thead>
       <tbody>
-        <?php if ($items->num_rows === 0): ?>
+        <?php if (empty($items)): ?>
           <tr>
             <td colspan="8">
               <div class="empty-state">
@@ -266,7 +260,7 @@ document.getElementById('copyQrCodeBtn')?.addEventListener('click', function() {
             </td>
           </tr>
         <?php endif; ?>
-        <?php while ($row = $items->fetch_assoc()):
+        <?php foreach ($items as $row):
           $isLow = (int)$row['stok'] <= (int)$row['stok_minimum'];
         ?>
         <tr>
@@ -294,13 +288,13 @@ document.getElementById('copyQrCodeBtn')?.addEventListener('click', function() {
               <i class="bi bi-pencil" aria-hidden="true"></i>
             </a>
             <a href="items.php?action=delete&id=<?= (int)$row['id'] ?>" class="btn btn-sm btn-outline-danger btn-icon-sm" title="Hapus" aria-label="Hapus <?= e($row['nama']) ?>"
-               onclick="return confirm('Yakin hapus barang ini? Riwayat transaksinya juga akan terhapus.');">
+               onclick="return confirm('Yakin hapus barang ini? Barang yang sudah memiliki riwayat transaksi tidak dapat dihapus.');">
               <i class="bi bi-trash" aria-hidden="true"></i>
             </a>
             <?php endif; ?>
           </td>
         </tr>
-        <?php endwhile; ?>
+        <?php endforeach; ?>
       </tbody>
     </table>
   </div>

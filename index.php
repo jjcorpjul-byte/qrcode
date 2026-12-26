@@ -3,10 +3,10 @@ require_once __DIR__ . '/auth.php';
 
 $pageTitle = 'Dashboard';
 
-$totalBarang = $conn->query("SELECT COUNT(*) c FROM items")->fetch_assoc()['c'];
-$totalStok = $conn->query("SELECT COALESCE(SUM(stok),0) c FROM items")->fetch_assoc()['c'];
-$stokMenipis = $conn->query("SELECT COUNT(*) c FROM items WHERE stok <= stok_minimum")->fetch_assoc()['c'];
-$transaksiHariIni = $conn->query("SELECT COUNT(*) c FROM transaksi WHERE DATE(created_at) = CURDATE()")->fetch_assoc()['c'];
+$totalBarang = $conn->query("SELECT COUNT(*) AS c FROM items")->fetchColumn();
+$totalStok = $conn->query("SELECT COALESCE(SUM(stok), 0) AS c FROM items")->fetchColumn();
+$stokMenipis = $conn->query("SELECT COUNT(*) AS c FROM items WHERE stok <= stok_minimum")->fetchColumn();
+$transaksiHariIni = $conn->query("SELECT COUNT(*) AS c FROM transaksi WHERE created_at::date = CURRENT_DATE")->fetchColumn();
 
 $riwayatTerbaru = $conn->query("
     SELECT t.*, i.nama AS nama_barang, i.kode, i.satuan, u.nama_lengkap
@@ -15,7 +15,7 @@ $riwayatTerbaru = $conn->query("
     JOIN users u ON u.id = t.user_id
     ORDER BY t.created_at DESC
     LIMIT 10
-");
+")->fetchAll();
 
 $daftarMenipis = $conn->query("
     SELECT id, kode, nama, stok, stok_minimum, satuan
@@ -23,7 +23,7 @@ $daftarMenipis = $conn->query("
     WHERE stok <= stok_minimum
     ORDER BY (stok - stok_minimum) ASC, stok ASC
     LIMIT 8
-");
+")->fetchAll();
 
 include __DIR__ . '/includes/header.php';
 ?>
@@ -82,7 +82,7 @@ include __DIR__ . '/includes/header.php';
             </tr>
           </thead>
           <tbody>
-            <?php if ($riwayatTerbaru->num_rows === 0): ?>
+            <?php if (empty($riwayatTerbaru)): ?>
               <tr>
                 <td colspan="6">
                   <div class="empty-state">
@@ -94,7 +94,7 @@ include __DIR__ . '/includes/header.php';
                 </td>
               </tr>
             <?php endif; ?>
-            <?php while ($row = $riwayatTerbaru->fetch_assoc()): ?>
+            <?php foreach ($riwayatTerbaru as $row): ?>
             <tr>
               <td class="tabular-nums text-muted text-nowrap"><?= e(date('d/m/y H:i', strtotime($row['created_at']))) ?></td>
               <td><code><?= e($row['kode']) ?></code></td>
@@ -109,7 +109,7 @@ include __DIR__ . '/includes/header.php';
               <td class="text-end tabular-nums fw-semibold"><?= (int)$row['jumlah'] ?> <span class="text-muted fw-normal"><?= e($row['satuan']) ?></span></td>
               <td class="text-muted"><?= e($row['nama_lengkap']) ?></td>
             </tr>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
           </tbody>
         </table>
       </div>
@@ -132,7 +132,7 @@ include __DIR__ . '/includes/header.php';
             </tr>
           </thead>
           <tbody>
-            <?php if ($daftarMenipis->num_rows === 0): ?>
+            <?php if (empty($daftarMenipis)): ?>
               <tr>
                 <td colspan="3">
                   <div class="empty-state py-4">
@@ -143,7 +143,7 @@ include __DIR__ . '/includes/header.php';
                 </td>
               </tr>
             <?php endif; ?>
-            <?php while ($low = $daftarMenipis->fetch_assoc()): ?>
+            <?php foreach ($daftarMenipis as $low): ?>
             <tr>
               <td>
                 <div class="fw-medium"><?= e($low['nama']) ?></div>
@@ -154,7 +154,7 @@ include __DIR__ . '/includes/header.php';
               </td>
               <td class="text-end tabular-nums text-muted"><?= (int)$low['stok_minimum'] ?></td>
             </tr>
-            <?php endwhile; ?>
+            <?php endforeach; ?>
           </tbody>
         </table>
       </div>
