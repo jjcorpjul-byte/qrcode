@@ -21,5 +21,5 @@ RUN cp /var/www/html/config.example.php /var/www/html/config.php \
 
 EXPOSE 80
 
-# Gunakan port dinamis dari environment variable PORT milik Render (default 80 untuk lokal)
-CMD ["sh", "-c", "PORT=${PORT:-80}; sed -i \"s/Listen 80/Listen ${PORT}/g\" /etc/apache2/ports.conf && sed -i \"s/:80>/:${PORT}>/g\" /etc/apache2/sites-available/000-default.conf && exec apache2-foreground"]
+# Jalankan installer database CLI terlebih dahulu (berhenti jika gagal), lalu jalankan Apache pada PORT Render
+CMD ["sh", "-c", "set -e; php /var/www/html/install_db.php; PORT=${PORT:-80}; sed -i \"s/Listen 80/Listen ${PORT}/g\" /etc/apache2/ports.conf; sed -i \"s/:80>/:${PORT}>/g\" /etc/apache2/sites-available/000-default.conf; exec apache2-foreground"]
