@@ -33,7 +33,7 @@ $envOrDefault = static function (string $key, string $default = ''): string {
     if ($val === false && isset($_ENV[$key])) {
         $val = $_ENV[$key];
     }
-    return ($val !== false && $val !== '') ? (string)$val : $default;
+    return ($val !== false && $val !== '') ? (string) $val : $default;
 };
 
 $DB_HOST = $envOrDefault('DB_HOST', 'localhost');
